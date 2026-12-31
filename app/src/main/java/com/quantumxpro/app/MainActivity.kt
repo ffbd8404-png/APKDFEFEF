@@ -4,9 +4,13 @@ import android.annotation.SuppressLint
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Debug
 import android.provider.Settings
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -22,13 +26,19 @@ import java.security.MessageDigest
 class MainActivity : AppCompatActivity() {
 
     companion object {
-        private const val TARGET_URL = "https://quantum.the-smart-chart.com"
+        init {
+            System.loadLibrary("qxnative")
+        }
         private const val PREFS_NAME = "qx_native_vault"
         private const val KEY_LICENSE = "license_key"
     }
 
+    private external fun nativeGetTargetUrl(certSha256: String): String
+    private external fun nativeGetSalt(): String
+
     private lateinit var webView: WebView
     private lateinit var nativeDeviceId: String
+    private var resolvedTargetUrl: String = ""
 
     @SuppressLint("SetJavaScriptEnabled", "HardwareIds")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,6 +46,18 @@ class MainActivity : AppCompatActivity() {
 
         window.statusBarColor = Color.BLACK
         window.navigationBarColor = Color.BLACK
+
+        if (isTamperedOrDebugged()) {
+            finishAffinity()
+            return
+        }
+
+        val certHash = getAppSigningCertSha256()
+        resolvedTargetUrl = nativeGetTargetUrl(certHash)
+        if (resolvedTargetUrl.isEmpty()) {
+            finishAffinity()
+            return
+        }
 
         nativeDeviceId = computeImmutableAndroidId()
 
@@ -61,7 +83,7 @@ class MainActivity : AppCompatActivity() {
                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                     val uri = request?.url ?: return false
                     val host = uri.host?.lowercase() ?: ""
-                    val targetHost = Uri.parse(TARGET_URL).host?.lowercase() ?: ""
+                    val targetHost = Uri.parse(resolvedTargetUrl).host?.lowercase() ?: ""
                     if (host == targetHost || host.endsWith(".$targetHost")) {
                         return false
                     }
@@ -90,14 +112,39 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(TARGET_URL)
+        webView.loadUrl(resolvedTargetUrl)
+    }
+
+    private fun isTamperedOrDebugged(): Boolean {
+        if (Debug.isDebuggerConnected() || Debug.waitingForDebugger()) return true
+        val isDebuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        return isDebuggable
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getAppSigningCertSha256(): String {
+        return try {
+            val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                val si = info.signingInfo ?: return ""
+                if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+            } else {
+                val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                info.signatures
+            }
+            val certBytes = signatures?.firstOrNull()?.toByteArray() ?: return ""
+            MessageDigest.getInstance("SHA-256").digest(certBytes).joinToString("") { "%02X".format(it) }
+        } catch (_: Exception) {
+            ""
+        }
     }
 
     @SuppressLint("HardwareIds")
     private fun computeImmutableAndroidId(): String {
         val raw = Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID) ?: "UNKNOWN"
+        val salt = nativeGetSalt().ifEmpty { "QX_ANDROID_ID|" }
         val digest = MessageDigest.getInstance("SHA-256")
-            .digest("QX_ANDROID_ID|$raw".toByteArray(Charsets.UTF_8))
+            .digest("$salt$raw".toByteArray(Charsets.UTF_8))
         val hex = digest.take(4).joinToString("") { "%02X".format(it) }
         return "QX-$hex"
     }
