@@ -34,13 +34,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        window.statusBarColor = Color.parseColor("#020617")
-        window.navigationBarColor = Color.parseColor("#020617")
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
 
         nativeDeviceId = computeImmutableAndroidId()
 
         webView = WebView(this).apply {
-            setBackgroundColor(Color.parseColor("#020617"))
+            setBackgroundColor(Color.BLACK)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
@@ -118,16 +118,29 @@ class MainActivity : AppCompatActivity() {
                     if (licKey && !localStorage.getItem('QUANTUM_LICENSE_KEY')) {
                         localStorage.setItem('QUANTUM_LICENSE_KEY', licKey);
                     }
-                    if (!window._qxApkVerifyHooked && typeof window.verifyLicense === 'function') {
-                        window._qxApkVerifyHooked = true;
-                        var orig = window.verifyLicense;
-                        window.verifyLicense = function(k, isAuto) {
-                            if (k && typeof k === 'string' && k.trim()) {
-                                try { window.AndroidInterface.saveLicenseKey(k.trim()); } catch(e){}
-                            }
-                            return orig.apply(this, arguments);
-                        };
+                    function hookAndRun() {
+                        if (!window._qxApkVerifyHooked && typeof window.verifyLicense === 'function') {
+                            window._qxApkVerifyHooked = true;
+                            var orig = window.verifyLicense;
+                            window.verifyLicense = function(k, isAuto) {
+                                if (k && typeof k === 'string' && k.trim()) {
+                                    try { window.AndroidInterface.saveLicenseKey(k.trim()); } catch(e){}
+                                }
+                                return orig.apply(this, arguments);
+                            };
+                        }
+                        var gate = document.getElementById('security-gate');
+                        if (licKey && !window._qxApkAutoRan && typeof window.verifyLicense === 'function' && gate && !gate.classList.contains('hidden')) {
+                            window._qxApkAutoRan = true;
+                            var inp = document.getElementById('key-input');
+                            if (inp && !inp.value) inp.value = licKey;
+                            window.verifyLicense(licKey, true);
+                        }
                     }
+                    hookAndRun();
+                    setTimeout(hookAndRun, 400);
+                    setTimeout(hookAndRun, 1200);
+                    setTimeout(hookAndRun, 2500);
                 } catch(e) {}
             })();
         """.trimIndent()
