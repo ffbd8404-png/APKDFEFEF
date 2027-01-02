@@ -1,4 +1,4 @@
-name: Build Quantum X Pro Android APK (NDK Hardened)
+name: Build QuantumX Ultimate Android APK (NDK Hardened)
 
 on:
   push:
@@ -28,8 +28,8 @@ jobs:
           echo "Embedded Cert SHA256 length: ${#CERT_SHA256}"
           gradle assembleRelease --no-daemon -PqxCertSha256="$CERT_SHA256"
           $ANDROID_HOME/build-tools/35.0.0/zipalign -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/QuantumXPro-aligned.apk
-          $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks release.jks --ks-pass pass:qxpro2026 --key-pass pass:qxpro2026 --out QuantumXPro.apk app/build/outputs/apk/release/QuantumXPro-aligned.apk
+          $ANDROID_HOME/build-tools/35.0.0/apksigner sign --ks release.jks --ks-pass pass:qxpro2026 --key-pass pass:qxpro2026 --out QuantumXUltimate.apk app/build/outputs/apk/release/QuantumXPro-aligned.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: QuantumXPro-Android-APK-NDK
-          path: QuantumXPro.apk
+          name: QuantumXUltimate-Android-APK
+          path: QuantumXUltimate.apk

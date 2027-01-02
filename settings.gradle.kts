@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "QuantumXPro"
+rootProject.name = "QuantumXUltimate"
 include(":app")
